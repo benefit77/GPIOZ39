@@ -8,6 +8,9 @@
 *.moc
 *.o
 *.obj
+*.ko
+*.mod
+*.mod.c
 *.orig
 *.rej
 *.so
@@ -71,6 +74,7 @@ CMakeLists.txt.user*
 
 # Binaries
 # --------
+gpio
 *.dll
 *.exe
 
@@ -82,3 +86,11 @@ CMakeLists.txt.user*
 .uic/
 /build*/
 /.qtcreator/
+
+# Kernel module build output
+*.cmd
+*.order
+*.symvers
+.tmp_versions/
+moc_predefs.h
+!driver/Makefile

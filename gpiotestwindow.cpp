@@ -1,25 +1,30 @@
 #include "gpiotestwindow.h"
-#include <QVBoxLayout>
-#include <QHBoxLayout>
+
+#include <QFrame>
 #include <QGridLayout>
 #include <QGroupBox>
-#include <QFile>
-#include <QDebug>
-#include <QVariant>
-
-// ==========================================================
-// 【硬件配置区】
-// ==========================================================
-const int BOARD_DO_PINS[4] = {21, 6, 22, 144};
-const int BOARD_DI_PINS[4] = {91, 120, 89, 88};
-// ==========================================================
+#include <QHBoxLayout>
+#include <QIntValidator>
+#include <QLabel>
+#include <QLineEdit>
+#include <QPushButton>
+#include <QTimer>
+#include <QVBoxLayout>
 
 GpioTestWindow::GpioTestWindow(QWidget *parent)
     : QWidget(parent)
 {
     setupUi();
-    setWindowTitle("东莞市拓朗工控设备有限公司 GPIO和看门狗测试程序");
-    resize(700, 480); // 稍微调高一点高度容纳状态栏
+    resize(760, 680);
+
+    QString error;
+    if (gpio.open(&error)) {
+        refreshOutputs();
+        showStatus("Z39 GPIO 已连接（/dev/xc_gpio）");
+    } else {
+        gpioOpenErrorShown = true;
+        showStatus(QString("%1；请确认驱动已加载且 /dev/xc_gpio 有访问权限").arg(error), true);
+    }
 
     pollTimer = new QTimer(this);
     connect(pollTimer, &QTimer::timeout, this, &GpioTestWindow::updateInputs);
@@ -28,204 +33,241 @@ GpioTestWindow::GpioTestWindow(QWidget *parent)
 
 GpioTestWindow::~GpioTestWindow()
 {
+    gpio.close();
 }
 
 void GpioTestWindow::setupUi()
 {
-    QVBoxLayout *mainLayout = new QVBoxLayout(this);
-    mainLayout->setContentsMargins(20, 20, 20, 10); // 底部边距调小一点
+    setWindowTitle("东莞市拓朗工控设备有限公司 TL-Z39 GPIO和看门狗测试程序");
 
-    QHBoxLayout *gpioLayout = new QHBoxLayout();
+    auto *mainLayout = new QVBoxLayout(this);
+    mainLayout->setContentsMargins(20, 18, 20, 10);
 
-    // ==================== 左侧：输出 DO ====================
-    QGridLayout *outLayout = new QGridLayout();
-    outLayout->addWidget(new QLabel("输出"), 0, 0, 1, 2);
+    auto *gpioLayout = new QHBoxLayout();
 
-    QPushButton* outButtons[] = {
-        btnOut1 = new QPushButton("-"),
-        btnOut2 = new QPushButton("-"),
-        btnOut3 = new QPushButton("-"),
-        btnOut4 = new QPushButton("-")
-    };
-
-    QString btnStyle = "QPushButton { background-color: #dcdcdc; border: 1px solid #8f8f91; padding: 4px; }"
-                       "QPushButton:pressed { background-color: #a0a0a0; }";
-
-    for (int i = 0; i < 4; ++i) {
-        QString labelText = QString("OUT%1  (%2)").arg(i + 1).arg(BOARD_DO_PINS[i]);
-        outLayout->addWidget(new QLabel(labelText), i + 1, 0);
-
-        outButtons[i]->setStyleSheet(btnStyle);
-        outButtons[i]->setFixedSize(120, 28);
-        outButtons[i]->setProperty("gpio_num", BOARD_DO_PINS[i]);
-        outButtons[i]->setProperty("pin_name", QString("OUT%1").arg(i + 1)); // 顺便存一下名字，打日志用
-
-        QString initialVal = readGpioValue(BOARD_DO_PINS[i]);
-        outButtons[i]->setText(initialVal.isEmpty() ? "1" : initialVal);
-
-        outLayout->addWidget(outButtons[i], i + 1, 1);
-        connect(outButtons[i], &QPushButton::clicked, this, &GpioTestWindow::onOutButtonClicked);
+    auto *outputGroup = new QGroupBox("输出 DO（GPIO70-77）", this);
+    auto *outputLayout = new QGridLayout(outputGroup);
+    outputLayout->setHorizontalSpacing(16);
+    outputLayout->setVerticalSpacing(8);
+    for (int channel = 0; channel < Z39Gpio::OutputCount; ++channel) {
+        auto *label = new QLabel(
+            QString("OUT%1  (GPIO%2)").arg(channel + 1).arg(Z39Gpio::outputPin(channel)),
+            outputGroup);
+        btnOut[channel] = new QPushButton("--", outputGroup);
+        btnOut[channel]->setFixedSize(120, 30);
+        btnOut[channel]->setProperty("channel", channel);
+        outputLayout->addWidget(label, channel, 0);
+        outputLayout->addWidget(btnOut[channel], channel, 1);
+        connect(btnOut[channel], &QPushButton::clicked,
+                this, &GpioTestWindow::onOutButtonClicked);
     }
 
-    // ==================== 右侧：输入 DI ====================
-    QGridLayout *inLayout = new QGridLayout();
-    inLayout->addWidget(new QLabel("输入"), 0, 0, 1, 2);
-
-    for (int i = 0; i < 4; ++i) {
-        QString labelText = QString("IN%1  (%2)").arg(i + 1).arg(BOARD_DI_PINS[i]);
-        inLayout->addWidget(new QLabel(labelText), i + 1, 0);
-
-        lblIn[i] = new QLabel("-");
-        lblIn[i]->setStyleSheet("background-color: #e0e0e0; padding: 4px;");
-        lblIn[i]->setFixedSize(60, 28);
-        lblIn[i]->setAlignment(Qt::AlignCenter);
-        inLayout->addWidget(lblIn[i], i + 1, 1);
+    auto *inputGroup = new QGroupBox("输入 DI（GPIO80-87）", this);
+    auto *inputLayout = new QGridLayout(inputGroup);
+    inputLayout->setHorizontalSpacing(16);
+    inputLayout->setVerticalSpacing(8);
+    for (int channel = 0; channel < Z39Gpio::InputCount; ++channel) {
+        auto *label = new QLabel(
+            QString("IN%1  (GPIO%2)").arg(channel + 1).arg(Z39Gpio::inputPin(channel)),
+            inputGroup);
+        lblIn[channel] = new QLabel("--", inputGroup);
+        lblIn[channel]->setAlignment(Qt::AlignCenter);
+        lblIn[channel]->setFixedSize(120, 30);
+        inputLayout->addWidget(label, channel, 0);
+        inputLayout->addWidget(lblIn[channel], channel, 1);
     }
 
-    gpioLayout->addLayout(outLayout);
-    gpioLayout->addSpacing(50);
-    gpioLayout->addLayout(inLayout);
-    gpioLayout->addStretch();
-
-    // ==================== 下半部分：看门狗 ====================
-    QGridLayout *watchdogLayout = new QGridLayout();
-    watchdogLayout->setContentsMargins(0, 30, 0, 10);
-    watchdogLayout->addWidget(new QLabel("看门狗测试"), 0, 0);
-
-    QHBoxLayout *wdControlLayout = new QHBoxLayout();
-    wdControlLayout->addWidget(new QLabel("超时时间:"));
-    QLineEdit *timeoutEdit = new QLineEdit("60");
-    timeoutEdit->setFixedWidth(60);
-    wdControlLayout->addWidget(timeoutEdit);
-    wdControlLayout->addSpacing(20);
-
-    QPushButton *btnSetStart = new QPushButton("设置并启动");
-    QPushButton *btnFeedDog = new QPushButton("喂狗");
-    QPushButton *btnStopDog = new QPushButton("停止看门狗");
-    wdControlLayout->addWidget(btnSetStart);
-    wdControlLayout->addWidget(btnFeedDog);
-    wdControlLayout->addWidget(btnStopDog);
-    wdControlLayout->addStretch();
-    watchdogLayout->addLayout(wdControlLayout, 1, 0, 1, 2);
-
-    QHBoxLayout *bottomLayout = new QHBoxLayout();
-    bottomLayout->addStretch();
-    QPushButton *btnCancel = new QPushButton("取消");
-    btnCancel->setFixedWidth(100);
-    bottomLayout->addWidget(btnCancel);
-    connect(btnCancel, &QPushButton::clicked, this, &QWidget::close);
-
-    // ==================== 组合布局 ====================
+    gpioLayout->addWidget(outputGroup);
+    gpioLayout->addSpacing(24);
+    gpioLayout->addWidget(inputGroup);
     mainLayout->addLayout(gpioLayout);
-    mainLayout->addSpacing(20);
 
-    QFrame *line1 = new QFrame(this);
-    line1->setFrameShape(QFrame::HLine);
-    line1->setFrameShadow(QFrame::Sunken);
-    mainLayout->addWidget(line1);
+    auto *line = new QFrame(this);
+    line->setFrameShape(QFrame::HLine);
+    line->setFrameShadow(QFrame::Sunken);
+    mainLayout->addSpacing(14);
+    mainLayout->addWidget(line);
+    mainLayout->addSpacing(10);
 
-    mainLayout->addLayout(watchdogLayout);
+    auto *watchdogGroup = new QGroupBox("看门狗测试（/dev/watchdog）", this);
+    auto *watchdogLayout = new QHBoxLayout(watchdogGroup);
+    watchdogLayout->addWidget(new QLabel("超时时间（秒）:", watchdogGroup));
+    timeoutEdit = new QLineEdit("60", watchdogGroup);
+    timeoutEdit->setFixedWidth(72);
+    timeoutEdit->setValidator(new QIntValidator(1, 86400, timeoutEdit));
+    watchdogLayout->addWidget(timeoutEdit);
+    watchdogLayout->addSpacing(12);
+
+    btnWatchdogStart = new QPushButton("设置并启动", watchdogGroup);
+    btnWatchdogFeed = new QPushButton("喂狗", watchdogGroup);
+    btnWatchdogStop = new QPushButton("停止看门狗", watchdogGroup);
+    watchdogLayout->addWidget(btnWatchdogStart);
+    watchdogLayout->addWidget(btnWatchdogFeed);
+    watchdogLayout->addWidget(btnWatchdogStop);
+    watchdogLayout->addStretch();
+    connect(btnWatchdogStart, &QPushButton::clicked,
+            this, &GpioTestWindow::onWatchdogStartClicked);
+    connect(btnWatchdogFeed, &QPushButton::clicked,
+            this, &GpioTestWindow::onWatchdogFeedClicked);
+    connect(btnWatchdogStop, &QPushButton::clicked,
+            this, &GpioTestWindow::onWatchdogStopClicked);
+    mainLayout->addWidget(watchdogGroup);
+
     mainLayout->addStretch();
+    auto *bottomLayout = new QHBoxLayout();
+    bottomLayout->addStretch();
+    auto *btnClose = new QPushButton("关闭", this);
+    btnClose->setFixedWidth(100);
+    connect(btnClose, &QPushButton::clicked, this, &QWidget::close);
+    bottomLayout->addWidget(btnClose);
     mainLayout->addLayout(bottomLayout);
 
-    QFrame *line2 = new QFrame(this);
-    line2->setFrameShape(QFrame::HLine);
-    line2->setFrameShadow(QFrame::Sunken);
-    mainLayout->addWidget(line2);
-
-    // ==================== 新增：底部状态栏 ====================
-    statusLabel = new QLabel("就绪 (程序已启动)");
-    statusLabel->setFrameStyle(QFrame::Panel | QFrame::Sunken); // 凹陷的立体边框
-    statusLabel->setStyleSheet("padding: 2px; color: #333333;");
+    statusLabel = new QLabel("就绪", this);
+    statusLabel->setFrameStyle(QFrame::Panel | QFrame::Sunken);
+    statusLabel->setMinimumHeight(26);
+    statusLabel->setWordWrap(true);
     mainLayout->addWidget(statusLabel);
 }
 
-// ==========================================================
-// 新增：更新状态栏UI
-// ==========================================================
 void GpioTestWindow::showStatus(const QString &msg, bool isError)
 {
-    if (isError) {
-        // 报错时显示红色、加粗
-        statusLabel->setStyleSheet("padding: 2px; color: #D32F2F; font-weight: bold;");
-    } else {
-        // 成功时显示绿色
-        statusLabel->setStyleSheet("padding: 2px; color: #388E3C;");
-    }
+    statusLabel->setStyleSheet(isError
+        ? "padding: 3px; color: #B71C1C; font-weight: bold;"
+        : "padding: 3px; color: #1B5E20;");
     statusLabel->setText(msg);
 }
 
-// ==========================================================
-// 辅助函数：读取底层文件获取真实 GPIO 状态
-// ==========================================================
-QString GpioTestWindow::readGpioValue(int gpioNum)
+void GpioTestWindow::refreshOutputs()
 {
-    QString path = QString("/sys/class/gpio/gpio%1/value").arg(gpioNum);
-    QFile file(path);
-    if (file.open(QIODevice::ReadOnly | QIODevice::Text)) {
-        QString val = QString(file.readAll()).trimmed();
-        file.close();
-        if (val == "0" || val == "1") {
-            return val;
+    for (int channel = 0; channel < Z39Gpio::OutputCount; ++channel) {
+        bool high = false;
+        if (gpio.readPin(channel, &high)) {
+            updateOutputButton(channel, high);
         }
     }
-    return "";
 }
 
-// ==========================================================
-// 修改：写入函数增加状态栏反馈
-// ==========================================================
-void GpioTestWindow::writeGpioValue(int gpioNum, const QString &valStr)
+void GpioTestWindow::updateOutputButton(int channel, bool value)
 {
-    QString path = QString("/sys/class/gpio/gpio%1/value").arg(gpioNum);
-    QFile file(path);
-
-    if (file.open(QIODevice::WriteOnly | QIODevice::Text)) {
-        file.write(valStr.toUtf8());
-        file.close();
-
-        // 写入成功，显示绿色提示
-        showStatus(QString("操作成功: 端口 GPIO %1 已设置为 %2").arg(gpioNum).arg(valStr), false);
-    } else {
-        // 写入失败，显示红色提示
-        showStatus(QString("写入失败: 找不到路径或无权限 %1").arg(path), true);
-    }
+    QPushButton *button = btnOut[channel];
+    button->setText(value ? "1  高" : "0  低");
+    button->setStyleSheet(value
+        ? "QPushButton { background-color: #C8E6C9; border: 1px solid #4CAF50; "
+          "padding: 4px; font-weight: bold; }"
+        : "QPushButton { background-color: #ECEFF1; border: 1px solid #78909C; "
+          "padding: 4px; font-weight: bold; }");
 }
 
-// ==========================================================
-// DO 点击切换逻辑
-// ==========================================================
 void GpioTestWindow::onOutButtonClicked()
 {
-    QPushButton *clickedButton = qobject_cast<QPushButton*>(sender());
-    if (!clickedButton) return;
-
-    int gpioNum = clickedButton->property("gpio_num").toInt();
-    QString pinName = clickedButton->property("pin_name").toString();
-
-    // 提示正在操作（如果文件写入卡顿，能让用户知道程序没死）
-    showStatus(QString("正在读取 %1 (GPIO %2) 当前状态...").arg(pinName).arg(gpioNum), false);
-
-    QString realSystemVal = readGpioValue(gpioNum);
-    if (realSystemVal.isEmpty()) {
-        realSystemVal = clickedButton->text();
+    auto *button = qobject_cast<QPushButton *>(sender());
+    if (!button) {
+        return;
     }
 
-    QString newText = (realSystemVal == "1") ? "0" : "1";
-    writeGpioValue(gpioNum, newText);
-    clickedButton->setText(newText);
+    const int channel = button->property("channel").toInt();
+    if (!gpio.isOpen()) {
+        QString error;
+        if (!gpio.open(&error)) {
+            showStatus(QString("GPIO 不可用：%1").arg(error), true);
+            return;
+        }
+        refreshOutputs();
+    }
+
+    bool currentHigh = false;
+    QString error;
+    if (!gpio.readPin(channel, &currentHigh, &error)) {
+        showStatus(QString("读取 OUT%1 失败：%2").arg(channel + 1).arg(error), true);
+        return;
+    }
+
+    const bool targetHigh = !currentHigh;
+    if (!gpio.setOutput(channel, targetHigh, &error)) {
+        showStatus(QString("设置 OUT%1 失败：%2").arg(channel + 1).arg(error), true);
+        return;
+    }
+
+    bool readBack = targetHigh;
+    if (!gpio.readPin(channel, &readBack, &error)) {
+        showStatus(QString("OUT%1 已写入，但回读失败：%2").arg(channel + 1).arg(error), true);
+        return;
+    }
+    updateOutputButton(channel, readBack);
+    showStatus(QString("OUT%1（GPIO%2）已设置为 %3")
+                   .arg(channel + 1)
+                   .arg(Z39Gpio::outputPin(channel))
+                   .arg(readBack ? "高电平" : "低电平"));
 }
 
-// ==========================================================
-// 定时器：刷新 DI 状态
-// 注：这里不加状态栏提示，否则1秒钟刷新5次，状态栏会一直闪烁
-// ==========================================================
 void GpioTestWindow::updateInputs()
 {
-    for (int i = 0; i < 4; ++i) {
-        QString val = readGpioValue(BOARD_DI_PINS[i]);
-        if (!val.isEmpty()) {
-            lblIn[i]->setText(val);
+    if (!gpio.isOpen()) {
+        QString error;
+        if (!gpio.open(&error)) {
+            for (QLabel *label : lblIn) {
+                label->setText("--");
+            }
+            if (!gpioOpenErrorShown) {
+                showStatus(QString("GPIO 不可用：%1").arg(error), true);
+                gpioOpenErrorShown = true;
+            }
+            return;
+        }
+        gpioOpenErrorShown = false;
+        refreshOutputs();
+        showStatus("Z39 GPIO 已连接（/dev/xc_gpio）");
+    }
+
+    for (int channel = 0; channel < Z39Gpio::InputCount; ++channel) {
+        bool high = false;
+        if (gpio.readPin(Z39Gpio::OutputCount + channel, &high)) {
+            lblIn[channel]->setText(high ? "1  高" : "0  低");
+            lblIn[channel]->setStyleSheet(high
+                ? "background-color: #C8E6C9; color: #1B5E20; font-weight: bold;"
+                : "background-color: #ECEFF1; color: #263238; font-weight: bold;");
+        } else {
+            lblIn[channel]->setText("ERR");
+            lblIn[channel]->setStyleSheet(
+                "background-color: #FFCDD2; color: #B71C1C; font-weight: bold;");
         }
     }
+}
+
+void GpioTestWindow::onWatchdogStartClicked()
+{
+    bool ok = false;
+    const int seconds = timeoutEdit->text().toInt(&ok);
+    if (!ok || seconds <= 0) {
+        showStatus("请输入有效的看门狗超时时间", true);
+        return;
+    }
+
+    int actualSeconds = seconds;
+    QString error;
+    if (!watchdog.start(seconds, &actualSeconds, &error)) {
+        showStatus(QString("启动看门狗失败：%1").arg(error), true);
+        return;
+    }
+    showStatus(QString("看门狗已启动，实际超时时间 %1 秒").arg(actualSeconds));
+}
+
+void GpioTestWindow::onWatchdogFeedClicked()
+{
+    QString error;
+    if (!watchdog.keepAlive(&error)) {
+        showStatus(QString("喂狗失败：%1").arg(error), true);
+        return;
+    }
+    showStatus("喂狗成功，看门狗计时器已重置");
+}
+
+void GpioTestWindow::onWatchdogStopClicked()
+{
+    QString error;
+    if (!watchdog.stop(&error)) {
+        showStatus(QString("停止看门狗失败：%1").arg(error), true);
+        return;
+    }
+    showStatus("看门狗已停止");
 }
