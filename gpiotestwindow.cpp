@@ -150,7 +150,7 @@ void GpioTestWindow::refreshOutputs()
 void GpioTestWindow::updateOutputButton(int channel, bool value)
 {
     QPushButton *button = btnOut[channel];
-    button->setText(value ? "1  高" : "0  低");
+    button->setText(value ? "亮  1（高）" : "灭  0（低）");
     button->setStyleSheet(value
         ? "QPushButton { background-color: #C8E6C9; border: 1px solid #4CAF50; "
           "padding: 4px; font-weight: bold; }"
@@ -194,10 +194,11 @@ void GpioTestWindow::onOutButtonClicked()
         return;
     }
     updateOutputButton(channel, readBack);
-    showStatus(QString("OUT%1（GPIO%2）已设置为 %3")
+    showStatus(QString("OUT%1（GPIO%2）已设置为 %3，指示灯%4")
                    .arg(channel + 1)
                    .arg(Z39Gpio::outputPin(channel))
-                   .arg(readBack ? "高电平" : "低电平"));
+                   .arg(readBack ? "高电平" : "低电平")
+                   .arg(readBack ? "亮" : "灭"));
 }
 
 void GpioTestWindow::updateInputs()
