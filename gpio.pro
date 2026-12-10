@@ -1,7 +1,12 @@
 QT += widgets
 
 CONFIG += c++17
-QMAKE_CXXFLAGS += -Wall -Wextra
+
+msvc {
+    QMAKE_CXXFLAGS += /W3
+} else {
+    QMAKE_CXXFLAGS += -Wall -Wextra
+}
 
 # You can make your code fail to compile if it uses deprecated APIs.
 # In order to do so, uncomment the following line.
