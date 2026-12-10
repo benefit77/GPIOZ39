@@ -15,40 +15,43 @@ jobs:
       matrix:
         include:
           - arch: x64
-            msystem: MINGW64
-            prefix: mingw-w64-x86_64
+            qt_arch: win64_msvc2019_64
+            msvc_arch: x64
           - arch: x86
-            msystem: MINGW32
-            prefix: mingw-w64-i686
+            qt_arch: win32_msvc2019
+            msvc_arch: x86
 
     steps:
       - name: Checkout
         uses: actions/checkout@v4
 
-      - name: Set up MSYS2
-        uses: msys2/setup-msys2@v2
+      - name: Set up MSVC
+        uses: ilammy/msvc-dev-cmd@v1
         with:
-          msystem: ${{ matrix.msystem }}
-          update: false
-          install: >-
-            ${{ matrix.prefix }}-gcc
-            ${{ matrix.prefix }}-make
-            ${{ matrix.prefix }}-qt5
+          arch: ${{ matrix.msvc_arch }}
+
+      - name: Install Qt
+        uses: jurplel/install-qt-action@v4
+        with:
+          version: "5.15.2"
+          arch: ${{ matrix.qt_arch }}
+          cache: true
 
       - name: Build
-        shell: msys2 {0}
+        shell: cmd
         run: |
           qmake gpio.pro CONFIG+=release
-          mingw32-make -j2
-          windeployqt --release --compiler-runtime --no-translations bin/gpio.exe
+          nmake
+          windeployqt --release --compiler-runtime --no-translations bin\gpio.exe
 
       - name: Package
-        shell: msys2 {0}
+        shell: pwsh
         run: |
-          mkdir -p package/GPIOZ39-windows-${{ matrix.arch }}
-          cp -a bin/. package/GPIOZ39-windows-${{ matrix.arch }}/
-          cp README.md package/GPIOZ39-windows-${{ matrix.arch }}/
-          cp windows/README.md package/GPIOZ39-windows-${{ matrix.arch }}/WINDOWS-README.md
+          $dest = "package\GPIOZ39-windows-${{ matrix.arch }}"
+          New-Item -ItemType Directory -Force -Path $dest | Out-Null
+          Copy-Item -Recurse -Force "bin\*" $dest
+          Copy-Item README.md $dest
+          Copy-Item windows\README.md "$dest\WINDOWS-README.md"
 
       - name: Upload artifact
         uses: actions/upload-artifact@v4
