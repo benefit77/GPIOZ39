@@ -43,6 +43,7 @@ jobs:
           version: ${{ matrix.qt_version }}
           arch: ${{ matrix.qt_arch }}
           cache: true
+          setup-python: false
 
       - name: Build
         shell: pwsh

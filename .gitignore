@@ -35,7 +35,6 @@ qrc_*.cpp
 Thumbs.db
 *.res
 *.rc
-!app.rc
 /.qmake.cache
 /.qmake.stash
 **/.qmlls.ini

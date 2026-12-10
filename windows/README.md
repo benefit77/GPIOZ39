@@ -11,8 +11,8 @@ The Windows build uses the vendor `libIoPort` API supplied inside
 - Watchdog support: `WBHWDOCT64.sys` for x64 or `WBHWDOCT.sys` for x86
 
 The matching DLLs, watchdog DLL, and `.sys` driver are copied beside the
-executable by `gpio.pro`. The program requests administrator privileges so
-that the vendor driver can be loaded.
+executable by `gpio.pro`. The linker embeds a manifest that requests
+administrator privileges so the vendor driver can be loaded.
 
 The app and DLL architectures must match:
 
