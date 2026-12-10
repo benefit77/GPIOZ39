@@ -38,11 +38,23 @@ jobs:
           cache: true
 
       - name: Build
-        shell: cmd
+        shell: pwsh
         run: |
-          qmake gpio.pro CONFIG+=release
-          nmake
-          windeployqt --release --compiler-runtime --no-translations bin\gpio.exe
+          function Invoke-BuildStep([string]$Name, [scriptblock]$Command) {
+            $output = @(& $Command 2>&1)
+            $output | ForEach-Object { Write-Host $_ }
+            if ($LASTEXITCODE -ne 0) {
+              $tail = ($output | Select-Object -Last 20) -join " | "
+              Write-Output "::error title=$Name failed::$tail"
+              exit $LASTEXITCODE
+            }
+          }
+
+          Invoke-BuildStep "qmake" { qmake gpio.pro CONFIG+=release }
+          Invoke-BuildStep "nmake" { nmake }
+          Invoke-BuildStep "windeployqt" {
+            windeployqt --release --compiler-runtime --no-translations bin\gpio.exe
+          }
 
       - name: Package
         shell: pwsh
