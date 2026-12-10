@@ -28,7 +28,7 @@ unix {
 win32 {
     DEFINES += NOMINMAX WIN32_LEAN_AND_MEAN
     SOURCES += z39_device_windows.cpp
-    RC_FILE = windows/app.rc
+    RC_FILE = app.rc
     DESTDIR = $$OUT_PWD/bin
 
     # MSYS2 uses a POSIX shell for generated makefiles.
