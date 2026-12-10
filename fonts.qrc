@@ -1,0 +1,5 @@
+<RCC>
+    <qresource prefix="/fonts">
+        <file alias="DroidSansFallback.ttf">fonts/DroidSansFallback.ttf</file>
+    </qresource>
+</RCC>

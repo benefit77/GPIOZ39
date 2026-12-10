@@ -19,6 +19,9 @@ HEADERS += \
     sio_gpio.h \
     z39_gpio.h
 
+RESOURCES += \
+    fonts.qrc
+
 # Default rules for deployment.
 qnx: target.path = /tmp/$${TARGET}/bin
 else: unix:!android: target.path = /opt/$${TARGET}/bin

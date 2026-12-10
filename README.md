@@ -67,6 +67,14 @@ make -j"$(nproc)"
 程序需要对 `/dev/xc_gpio` 有读写权限。正式部署时建议使用 udev 规则，
 而不是长期保留 `a+rw` 权限。
 
+`gpio` 是 Linux ELF 可执行程序，不是文本文件，不能使用记事本直接打开。
+程序已内嵌 Droid Sans Fallback 中文字体，目标机没有中文字体时也能正常
+显示界面。在 Linux 终端运行：
+
+```bash
+./gpio
+```
+
 ## 看门狗
 
 看门狗按钮使用 Linux 标准 `/dev/watchdog0` 或 `/dev/watchdog` 接口，
