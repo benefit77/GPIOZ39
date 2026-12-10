@@ -28,7 +28,7 @@ unix {
 win32 {
     DEFINES += NOMINMAX WIN32_LEAN_AND_MEAN
     SOURCES += z39_device_windows.cpp
-    QMAKE_LFLAGS += "/MANIFESTUAC:level='requireAdministrator' uiAccess='false'"
+    QMAKE_LFLAGS += /MANIFESTUAC:\"level=\'requireAdministrator\' uiAccess=\'false\'\"
     DESTDIR = $$OUT_PWD/bin
 
     # MSYS2 uses a POSIX shell for generated makefiles.
