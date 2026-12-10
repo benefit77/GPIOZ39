@@ -1,5 +1,8 @@
 name: Build Windows
 
+permissions:
+  contents: write
+
 on:
   push:
     branches:
@@ -79,3 +82,40 @@ jobs:
           name: GPIOZ39-windows-${{ matrix.arch }}
           path: package/GPIOZ39-windows-${{ matrix.arch }}
           if-no-files-found: error
+
+  release:
+    name: Publish Windows packages
+    needs: build
+    runs-on: windows-latest
+
+    steps:
+      - name: Download artifacts
+        uses: actions/download-artifact@v4
+        with:
+          path: artifacts
+          pattern: GPIOZ39-windows-*
+          merge-multiple: false
+
+      - name: Create packages
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path release | Out-Null
+          Compress-Archive -Path "artifacts\GPIOZ39-windows-x64\*" `
+            -DestinationPath "release\GPIOZ39-windows-x64.zip" -Force
+          Compress-Archive -Path "artifacts\GPIOZ39-windows-x86\*" `
+            -DestinationPath "release\GPIOZ39-windows-x86.zip" -Force
+
+      - name: Publish release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: windows-latest
+          name: GPIOZ39 Windows x86/x64
+          body: |
+            Windows builds generated from the current main branch.
+
+            - x64: requires 64-bit Windows
+            - x86: requires 32-bit or 64-bit Windows
+            - Run gpio.exe as administrator
+          files: |
+            release/GPIOZ39-windows-x64.zip
+            release/GPIOZ39-windows-x86.zip
