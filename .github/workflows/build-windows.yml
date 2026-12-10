@@ -1,0 +1,58 @@
+name: Build Windows
+
+on:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+
+jobs:
+  build:
+    name: Qt Windows ${{ matrix.arch }}
+    runs-on: windows-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: x64
+            msystem: MINGW64
+            prefix: mingw-w64-x86_64
+          - arch: x86
+            msystem: MINGW32
+            prefix: mingw-w64-i686
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up MSYS2
+        uses: msys2/setup-msys2@v2
+        with:
+          msystem: ${{ matrix.msystem }}
+          update: false
+          install: >-
+            ${{ matrix.prefix }}-gcc
+            ${{ matrix.prefix }}-make
+            ${{ matrix.prefix }}-qt5
+
+      - name: Build
+        shell: msys2 {0}
+        run: |
+          qmake gpio.pro CONFIG+=release
+          mingw32-make -j2
+          windeployqt --release --compiler-runtime --no-translations bin/gpio.exe
+
+      - name: Package
+        shell: msys2 {0}
+        run: |
+          mkdir -p package/GPIOZ39-windows-${{ matrix.arch }}
+          cp -a bin/. package/GPIOZ39-windows-${{ matrix.arch }}/
+          cp README.md package/GPIOZ39-windows-${{ matrix.arch }}/
+          cp windows/README.md package/GPIOZ39-windows-${{ matrix.arch }}/WINDOWS-README.md
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: GPIOZ39-windows-${{ matrix.arch }}
+          path: package/GPIOZ39-windows-${{ matrix.arch }}
+          if-no-files-found: error

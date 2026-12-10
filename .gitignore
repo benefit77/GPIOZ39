@@ -77,6 +77,8 @@ CMakeLists.txt.user*
 gpio
 *.dll
 *.exe
+!windows/runtime/x86/*.dll
+!windows/runtime/x64/*.dll
 
 # Directories with generated files
 .moc/

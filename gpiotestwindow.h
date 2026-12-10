@@ -3,8 +3,7 @@
 
 #include <QWidget>
 
-#include "linux_watchdog.h"
-#include "z39_gpio.h"
+#include "z39_device.h"
 
 class QLabel;
 class QLineEdit;
@@ -32,8 +31,8 @@ private:
     void updateOutputButton(int channel, bool value);
     void showStatus(const QString &msg, bool isError = false);
 
-    QPushButton *btnOut[Z39Gpio::OutputCount] = {};
-    QLabel *lblIn[Z39Gpio::InputCount] = {};
+    QPushButton *btnOut[Z39Device::OutputCount] = {};
+    QLabel *lblIn[Z39Device::InputCount] = {};
     QLabel *statusLabel = nullptr;
     QPushButton *btnWatchdogStart = nullptr;
     QPushButton *btnWatchdogFeed = nullptr;
@@ -41,8 +40,7 @@ private:
     QLineEdit *timeoutEdit = nullptr;
     QTimer *pollTimer = nullptr;
 
-    Z39Gpio gpio;
-    LinuxWatchdog watchdog;
+    Z39Device device;
     bool gpioOpenErrorShown = false;
 };
 

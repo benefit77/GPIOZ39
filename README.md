@@ -1,86 +1,82 @@
 # TL-Z39 GPIO 测试程序
 
-本项目已按 `Z39-GPIO.zip` 中的 TL-Z390 GPIO 地址表和
-`TL25-Z39-8786 Linux-GPIO` 接口适配。
+同一套 Qt 源码支持 Linux 和 Windows x86/x64。界面包含 8 路 DO、
+8 路 DI 和硬件看门狗测试。
 
 ## 端口对应关系
 
-| 界面端口 | 硬件 GPIO | 驱动 ioctl 索引 |
-| --- | --- | --- |
-| OUT1-8 | GPIO70-77 | 0-7 |
-| IN1-8 | GPIO80-87 | 8-15 |
+| 界面端口 | 硬件 GPIO | Linux ioctl 索引 | Windows DLL 索引 |
+| --- | --- | --- | --- |
+| OUT1-8 | GPIO70-77 | 0-7 | 0,2,4,...,14 |
+| IN1-8 | GPIO80-87 | 8-15 | 1,3,5,...,15 |
 
-DO 电平未反相：GPIO70-77 输出高电平时指示灯亮，输出低电平时指示灯灭。
-界面会同时显示实际读回的电平，例如“亮 1（高）”表示高电平，
-“灭 0（低）”表示低电平。DI 使用 GPIO80-87 的原始输入电平。
+GPIO 电平没有反相：DO 输出高电平时指示灯亮，输出低电平时指示灯灭。
+Windows DLL 的交错索引由程序自动转换，界面始终按 OUT1-8 和 IN1-8 显示。
 
-## 驱动说明
+## Linux
 
-Z39 使用 IT8786 Super I/O，GPIO 通过 `/dev/xc_gpio` 的 ioctl 访问，
-不能使用旧项目中的 `/sys/class/gpio/gpioN/value`。
-
-压缩包中的原始 Linux 驱动虽然定义了 GPIO70-87，但
-`MAX_GPIO_NR` 和 `MAX_GPIO_PIN` 仍限制为 8 个索引，并且按奇偶位
-配置输入输出，因此实际只能访问 4 路 DO 和 4 路 DI。`driver/` 下的
-源码已改为：
-
-- 索引 0-7 对应 GPIO70-77，全部配置为输出；
-- 索引 8-15 对应 GPIO80-87，全部配置为输入；
-- 写操作只允许索引 0-7，防止把 DI 误配为 DO。
-
-DO 写入高电平会将对应 GPIO70-77 置 1，此时指示灯亮；写入低电平会置 0，
-此时指示灯灭。应用软件没有对 DO 电平做反相处理。
-
-## 编译驱动
-
-目标机需要安装与当前内核完全一致的 Linux headers 和编译工具：
+Z39 使用 IT8786 Super I/O，GPIO 通过 `/dev/xc_gpio` 的 ioctl 访问。
+压缩包中的原始 Linux 驱动只启用了 8 个交错索引，`driver/` 下的源码
+已改为 Linux 使用的 8 个 DO 索引加 8 个 DI 索引。
 
 ```bash
 sudo apt install build-essential linux-headers-$(uname -r)
 make -C driver
-```
 
-如果原厂的 `sio_gpio` 已加载，先卸载旧模块再加载本次编译的模块：
-
-```bash
-sudo rmmod sio_gpio
+sudo rmmod sio_gpio 2>/dev/null
 sudo insmod driver/sio_gpio.ko
 sudo chmod a+rw /dev/xc_gpio
-```
 
-可用下面的命令确认设备存在：
-
-```bash
-ls -l /dev/xc_gpio
-dmesg | tail
-```
-
-## 编译程序
-
-```bash
 sudo apt install qtbase5-dev qtbase5-dev-tools
 qmake gpio.pro
 make -j"$(nproc)"
 ./gpio
 ```
 
-程序需要对 `/dev/xc_gpio` 有读写权限。正式部署时建议使用 udev 规则，
-而不是长期保留 `a+rw` 权限。
+看门狗使用 Linux 标准 `/dev/watchdog0` 或 `/dev/watchdog`。如果目标系统
+没有标准 watchdog 驱动，GPIO 测试仍可使用，看门狗操作会显示不可用。
 
-`gpio` 是 Linux ELF 可执行程序，不是文本文件，不能使用记事本直接打开。
-程序已内嵌 Droid Sans Fallback 中文字体，目标机没有中文字体时也能正常
-显示界面。在 Linux 终端运行：
+## Windows x86/x64
 
-```bash
-./gpio
+Windows 端动态加载 `Z39-GPIO.zip` 中的厂商 API，项目编号为
+`TLZ390 = 46`。程序会根据自身架构选择 DLL：
+
+- x64 使用 `libIoPortx64.dll` 和 `Wbhwdoct64.dll`；
+- x86 使用 `libIoPortx86.dll` 和 `Wbhwdoct.dll`；
+- 对应的 `WBHWDOCT64.sys` 或 `WBHWDOCT.sys` 是厂商内核驱动。
+
+`gpio.pro` 会在链接后把正确架构的 DLL 和 SYS 文件复制到
+`bin\`。程序带有管理员权限清单，运行时 Windows 会请求提升权限。
+
+使用 Qt 5.12 或更新的 Windows Qt Kit 编译：
+
+```bat
+qmake gpio.pro
+nmake release
 ```
 
-## 看门狗
+MinGW Kit 使用：
 
-看门狗按钮使用 Linux 标准 `/dev/watchdog0` 或 `/dev/watchdog` 接口，
-支持设置超时、喂狗和停止。Z39 压缩包只提供了 GPIO 的 Linux 驱动；
-如果目标系统没有加载对应的标准 watchdog 驱动，GPIO 测试仍可使用，
-看门狗操作会显示设备不可用。
+```bat
+qmake gpio.pro
+mingw32-make release
+```
 
-关闭程序时会尝试停止看门狗。如果 watchdog 驱动启用了 `nowayout`，
-硬件可能拒绝停止，此时界面会明确显示失败信息。
+生成文件位于 `bin\gpio.exe`。必须保证 Qt 程序、`libIoPort` DLL 和
+Windows 系统架构一致，不能把 x86 程序与 x64 DLL 混用。
+
+目标电脑还需要安装与程序架构一致的 Microsoft Visual C++
+2015-2022 Redistributable。如果要复制到没有安装 Qt 的电脑，先执行：
+
+```bat
+windeployqt --release bin\gpio.exe
+```
+
+Windows 看门狗超时范围为 1-15300 秒。超过 255 秒时厂商 DLL 使用分钟
+计数，因此实际超时时间会向上取整到整分钟。
+
+## 程序文件说明
+
+`gpio` 或 `gpio.exe` 是可执行程序，不是文本文件，不能使用记事本直接
+打开。程序已内嵌 Droid Sans Fallback 中文字体，目标机器没有中文字体时
+也能正常显示界面。

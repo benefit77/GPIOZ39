@@ -18,12 +18,12 @@ GpioTestWindow::GpioTestWindow(QWidget *parent)
     resize(760, 680);
 
     QString error;
-    if (gpio.open(&error)) {
+    if (device.open(&error)) {
         refreshOutputs();
-        showStatus("Z39 GPIO 已连接（/dev/xc_gpio）");
+        showStatus(QString("Z39 GPIO 已连接（%1）").arg(device.interfaceName()));
     } else {
         gpioOpenErrorShown = true;
-        showStatus(QString("%1；请确认驱动已加载且 /dev/xc_gpio 有访问权限").arg(error), true);
+        showStatus(QString("%1；请确认 Z39 驱动和动态库已正确部署").arg(error), true);
     }
 
     pollTimer = new QTimer(this);
@@ -33,7 +33,7 @@ GpioTestWindow::GpioTestWindow(QWidget *parent)
 
 GpioTestWindow::~GpioTestWindow()
 {
-    gpio.close();
+    device.close();
 }
 
 void GpioTestWindow::setupUi()
@@ -49,9 +49,9 @@ void GpioTestWindow::setupUi()
     auto *outputLayout = new QGridLayout(outputGroup);
     outputLayout->setHorizontalSpacing(16);
     outputLayout->setVerticalSpacing(8);
-    for (int channel = 0; channel < Z39Gpio::OutputCount; ++channel) {
+    for (int channel = 0; channel < Z39Device::OutputCount; ++channel) {
         auto *label = new QLabel(
-            QString("OUT%1  (GPIO%2)").arg(channel + 1).arg(Z39Gpio::outputPin(channel)),
+            QString("OUT%1  (GPIO%2)").arg(channel + 1).arg(Z39Device::outputPin(channel)),
             outputGroup);
         btnOut[channel] = new QPushButton("--", outputGroup);
         btnOut[channel]->setFixedSize(120, 30);
@@ -66,9 +66,9 @@ void GpioTestWindow::setupUi()
     auto *inputLayout = new QGridLayout(inputGroup);
     inputLayout->setHorizontalSpacing(16);
     inputLayout->setVerticalSpacing(8);
-    for (int channel = 0; channel < Z39Gpio::InputCount; ++channel) {
+    for (int channel = 0; channel < Z39Device::InputCount; ++channel) {
         auto *label = new QLabel(
-            QString("IN%1  (GPIO%2)").arg(channel + 1).arg(Z39Gpio::inputPin(channel)),
+            QString("IN%1  (GPIO%2)").arg(channel + 1).arg(Z39Device::inputPin(channel)),
             inputGroup);
         lblIn[channel] = new QLabel("--", inputGroup);
         lblIn[channel]->setAlignment(Qt::AlignCenter);
@@ -89,12 +89,12 @@ void GpioTestWindow::setupUi()
     mainLayout->addWidget(line);
     mainLayout->addSpacing(10);
 
-    auto *watchdogGroup = new QGroupBox("看门狗测试（/dev/watchdog）", this);
+    auto *watchdogGroup = new QGroupBox("看门狗测试", this);
     auto *watchdogLayout = new QHBoxLayout(watchdogGroup);
     watchdogLayout->addWidget(new QLabel("超时时间（秒）:", watchdogGroup));
     timeoutEdit = new QLineEdit("60", watchdogGroup);
     timeoutEdit->setFixedWidth(72);
-    timeoutEdit->setValidator(new QIntValidator(1, 86400, timeoutEdit));
+    timeoutEdit->setValidator(new QIntValidator(1, 15300, timeoutEdit));
     watchdogLayout->addWidget(timeoutEdit);
     watchdogLayout->addSpacing(12);
 
@@ -139,9 +139,9 @@ void GpioTestWindow::showStatus(const QString &msg, bool isError)
 
 void GpioTestWindow::refreshOutputs()
 {
-    for (int channel = 0; channel < Z39Gpio::OutputCount; ++channel) {
+    for (int channel = 0; channel < Z39Device::OutputCount; ++channel) {
         bool high = false;
-        if (gpio.readPin(channel, &high)) {
+        if (device.readPin(channel, &high)) {
             updateOutputButton(channel, high);
         }
     }
@@ -166,9 +166,9 @@ void GpioTestWindow::onOutButtonClicked()
     }
 
     const int channel = button->property("channel").toInt();
-    if (!gpio.isOpen()) {
+    if (!device.isOpen()) {
         QString error;
-        if (!gpio.open(&error)) {
+        if (!device.open(&error)) {
             showStatus(QString("GPIO 不可用：%1").arg(error), true);
             return;
         }
@@ -177,35 +177,35 @@ void GpioTestWindow::onOutButtonClicked()
 
     bool currentHigh = false;
     QString error;
-    if (!gpio.readPin(channel, &currentHigh, &error)) {
+    if (!device.readPin(channel, &currentHigh, &error)) {
         showStatus(QString("读取 OUT%1 失败：%2").arg(channel + 1).arg(error), true);
         return;
     }
 
     const bool targetHigh = !currentHigh;
-    if (!gpio.setOutput(channel, targetHigh, &error)) {
+    if (!device.setOutput(channel, targetHigh, &error)) {
         showStatus(QString("设置 OUT%1 失败：%2").arg(channel + 1).arg(error), true);
         return;
     }
 
     bool readBack = targetHigh;
-    if (!gpio.readPin(channel, &readBack, &error)) {
+    if (!device.readPin(channel, &readBack, &error)) {
         showStatus(QString("OUT%1 已写入，但回读失败：%2").arg(channel + 1).arg(error), true);
         return;
     }
     updateOutputButton(channel, readBack);
     showStatus(QString("OUT%1（GPIO%2）已设置为 %3，指示灯%4")
                    .arg(channel + 1)
-                   .arg(Z39Gpio::outputPin(channel))
+                   .arg(Z39Device::outputPin(channel))
                    .arg(readBack ? "高电平" : "低电平")
                    .arg(readBack ? "亮" : "灭"));
 }
 
 void GpioTestWindow::updateInputs()
 {
-    if (!gpio.isOpen()) {
+    if (!device.isOpen()) {
         QString error;
-        if (!gpio.open(&error)) {
+        if (!device.open(&error)) {
             for (QLabel *label : lblIn) {
                 label->setText("--");
             }
@@ -217,12 +217,12 @@ void GpioTestWindow::updateInputs()
         }
         gpioOpenErrorShown = false;
         refreshOutputs();
-        showStatus("Z39 GPIO 已连接（/dev/xc_gpio）");
+        showStatus(QString("Z39 GPIO 已连接（%1）").arg(device.interfaceName()));
     }
 
-    for (int channel = 0; channel < Z39Gpio::InputCount; ++channel) {
+    for (int channel = 0; channel < Z39Device::InputCount; ++channel) {
         bool high = false;
-        if (gpio.readPin(Z39Gpio::OutputCount + channel, &high)) {
+        if (device.readPin(Z39Device::OutputCount + channel, &high)) {
             lblIn[channel]->setText(high ? "1  高" : "0  低");
             lblIn[channel]->setStyleSheet(high
                 ? "background-color: #C8E6C9; color: #1B5E20; font-weight: bold;"
@@ -246,7 +246,7 @@ void GpioTestWindow::onWatchdogStartClicked()
 
     int actualSeconds = seconds;
     QString error;
-    if (!watchdog.start(seconds, &actualSeconds, &error)) {
+    if (!device.watchdogStart(seconds, &actualSeconds, &error)) {
         showStatus(QString("启动看门狗失败：%1").arg(error), true);
         return;
     }
@@ -256,7 +256,7 @@ void GpioTestWindow::onWatchdogStartClicked()
 void GpioTestWindow::onWatchdogFeedClicked()
 {
     QString error;
-    if (!watchdog.keepAlive(&error)) {
+    if (!device.watchdogKeepAlive(&error)) {
         showStatus(QString("喂狗失败：%1").arg(error), true);
         return;
     }
@@ -266,7 +266,7 @@ void GpioTestWindow::onWatchdogFeedClicked()
 void GpioTestWindow::onWatchdogStopClicked()
 {
     QString error;
-    if (!watchdog.stop(&error)) {
+    if (!device.watchdogStop(&error)) {
         showStatus(QString("停止看门狗失败：%1").arg(error), true);
         return;
     }
