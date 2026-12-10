@@ -3,6 +3,11 @@
 同一套 Qt 源码支持 Linux 和 Windows x86/x64。界面包含 8 路 DO、
 8 路 DI 和硬件看门狗测试。
 
+Windows 预编译包：
+
+- [Windows x64](https://github.com/benefit77/GPIOZ39/releases/download/windows-latest/GPIOZ39-windows-x64.zip)
+- [Windows x86](https://github.com/benefit77/GPIOZ39/releases/download/windows-latest/GPIOZ39-windows-x86.zip)
+
 ## 端口对应关系
 
 | 界面端口 | 硬件 GPIO | Linux ioctl 索引 | Windows DLL 索引 |
